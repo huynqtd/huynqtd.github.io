@@ -1,14 +1,11 @@
 /**
  * config.js
- * Chứa toàn bộ hằng số cấu hình và hàm tiện ích dùng chung.
+ * Cấu hình và tiện ích dùng chung.
  */
 
 (function () {
   "use strict";
 
-  // ============================================================
-  // CẤU HÌNH
-  // ============================================================
   const SHEET_ID = "1wH_rQwpF2jRO_8s277hq_kmuN-i79JMzKqNx43XAK0Y";
   const GID_NHANSU = "557275852";
   const GID_DOANHNGHIEP = "869158415";
@@ -18,9 +15,7 @@
   const csvUrl = (gid) =>
     `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${gid}`;
 
-  // ============================================================
-  // TIỆN ÍCH NGÀY THÁNG
-  // ============================================================
+  // ----- Tiện ích ngày tháng -----
   function formatDate(iso) {
     if (!iso) return "—";
     if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
@@ -30,9 +25,7 @@
     return iso;
   }
 
-  // ============================================================
-  // TIỆN ÍCH CHUỖI
-  // ============================================================
+  // ----- Tiện ích chuỗi -----
   function normalizeMST(s) {
     return (s || "").replace(/[\s\-\.]/g, "").trim();
   }
@@ -55,13 +48,11 @@
     return "";
   }
 
-  // ============================================================
-  // LẤY MST LINH HOẠT (nhiều tên cột)
-  // ============================================================
+  // ----- Lấy MST linh hoạt -----
   function getMST(d) {
     const candidates = [
-      "Mã số thuế", "MST", "Mã Số Thuế", "Ma so thue", "Mã số thuế (MST)",
-      "Số thuế", "Tax Code", "MST/NNT", "Mã số thuế NNT",
+      "Mã số thuế", "MST", "Mã Số Thuế", "Ma so thue",
+      "Mã số thuế (MST)", "Số thuế", "Tax Code",
     ];
     for (const k of candidates) {
       if (d[k] !== undefined && d[k] !== "") return d[k];
@@ -73,9 +64,7 @@
     return key ? d[key] : "";
   }
 
-  // ============================================================
-  // XẾP HẠNG CHỨC VỤ (Bọc thép, fix lỗi Phó trưởng phòng)
-  // ============================================================
+  // ----- Xếp hạng chức vụ (fix "Phó trưởng phòng") -----
   function getChucVuRank(chucVu) {
     const cv = String(chucVu || "").toLowerCase().replace(/\s+/g, " ").trim();
     if (cv.includes("phó")) return 2;
@@ -87,9 +76,7 @@
     return 99;
   }
 
-  // ============================================================
-  // XỬ LÝ NGÀY SINH
-  // ============================================================
+  // ----- Xử lý ngày sinh -----
   function parseBirthday(raw) {
     if (!raw) return null;
     const s = String(raw).trim();
@@ -124,26 +111,12 @@
     return Math.ceil(Math.abs(nextBday - today) / (1000 * 60 * 60 * 24));
   }
 
-  // ============================================================
-  // GẮN TẤT CẢ VÀO WINDOW
-  // ============================================================
-  window.SHEET_ID = SHEET_ID;
-  window.GID_NHANSU = GID_NHANSU;
-  window.GID_DOANHNGHIEP = GID_DOANHNGHIEP;
-  window.APP_NAME = APP_NAME;
-  window.APP_SUB = APP_SUB;
+  // ----- Gắn window -----
+  Object.assign(window, {
+    SHEET_ID, GID_NHANSU, GID_DOANHNGHIEP, APP_NAME, APP_SUB,
+    csvUrl, formatDate, normalizeMST, normalizeTen, getVal, getMST,
+    getChucVuRank, parseBirthday, getTodayParts, isBirthdayToday, getDaysUntilBirthday,
+  });
 
-  window.csvUrl = csvUrl;
-  window.formatDate = formatDate;
-  window.normalizeMST = normalizeMST;
-  window.normalizeTen = normalizeTen;
-  window.getVal = getVal;
-  window.getMST = getMST;
-  window.getChucVuRank = getChucVuRank;
-  window.parseBirthday = parseBirthday;
-  window.getTodayParts = getTodayParts;
-  window.isBirthdayToday = isBirthdayToday;
-  window.getDaysUntilBirthday = getDaysUntilBirthday;
-
-  console.log("[config.js] ✅ Đã nạp cấu hình và tiện ích");
+  console.log("[config.js] ✅ Đã nạp cấu hình");
 })();
