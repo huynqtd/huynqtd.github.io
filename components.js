@@ -1,7 +1,8 @@
 /**
  * components.js
- * Chứa toàn bộ UI component React.
+ * UI components cho ứng dụng Quản lý Hỗ trợ Doanh nghiệp.
  */
+
 (function () {
   "use strict";
 
@@ -15,7 +16,7 @@
   } = window;
 
   // ============================================================
-  // 1. UI PRIMITIVES
+  // UI PRIMITIVES
   // ============================================================
   const Badge = ({ children, color = "slate" }) => {
     const map = {
@@ -30,12 +31,11 @@
     }, children);
   };
 
-  // Helper xác định trạng thái DN dựa trên cột "Trạng thái ĐKT tổ chức"
   const getStatusBadge = (statusStr) => {
     const s = (statusStr || "").toLowerCase();
-    if (s.includes("đang hoạt động") || s.includes("hoạt động")) return h(Badge, { color: "green" }, "🟢 Đang hoạt động");
-    if (s.includes("tạm nghỉ") || s.includes("ngừng")) return h(Badge, { color: "rose" }, "🔴 Tạm nghỉ/Ngừng");
-    if (s.includes("đóng")) return h(Badge, { color: "slate" }, "⚫ Đã đóng MST");
+    if (s.includes("đang hoạt động")) return h(Badge, { color: "green" }, "🟢 Đang hoạt động");
+    if (s.includes("tạm nghỉ") || s.includes("ngừng")) return h(Badge, { color: "rose" }, "🔴 Tạm nghỉ");
+    if (s.includes("đóng")) return h(Badge, { color: "slate" }, "⚫ Đã đóng");
     if (!statusStr) return h(Badge, { color: "slate" }, "— Chưa rõ");
     return h(Badge, { color: "amber" }, statusStr);
   };
@@ -88,7 +88,7 @@
   }
 
   // ============================================================
-  // 2. BANNER SINH NHẬT
+  // BANNER SINH NHẬT
   // ============================================================
   function BirthdayBanner({ nhanSu }) {
     const [dismissed, setDismissed] = useState(false);
@@ -159,7 +159,7 @@
   }
 
   // ============================================================
-  // 3. MODAL CÁN BỘ
+  // MODAL CÁN BỘ
   // ============================================================
   function CanBoDetail({ tenCanBo, data, onClose }) {
     const dsQuanLy = useMemo(() => {
@@ -227,11 +227,8 @@
   function CanBoActionModal({ nhanSu, onClose, onViewDN }) {
     if (!nhanSu) return null;
     const handleCall = (phone) => {
-      if (phone) {
-        window.location.href = `tel:${String(phone).replace(/[\s\-\.]/g, "")}`;
-      } else {
-        alert("Chưa có số điện thoại!");
-      }
+      if (phone) window.location.href = `tel:${String(phone).replace(/[\s\-\.]/g, "")}`;
+      else alert("Chưa có số điện thoại!");
       onClose();
     };
     useEffect(() => {
@@ -261,7 +258,7 @@
   }
 
   // ============================================================
-  // 4. DOANH NGHIỆP - MODAL CHI TIẾT
+  // DOANH NGHIỆP - MODAL CHI TIẾT (Theo yêu cầu)
   // ============================================================
   function DoanhNghiepDetailModal({ dn, onClose }) {
     if (!dn) return null;
@@ -271,131 +268,87 @@
       return () => window.removeEventListener("keydown", onKey);
     }, [onClose]);
 
-    // Xây dựng địa chỉ đầy đủ
-    const fullAddress = [
-      dn["Số nhà/Đường phố"],
-      dn["Tên Phường Xã"],
-      dn["Tên Quận/Huyện"],
-      dn["Tên Tỉnh/Thành Phố"]
-    ].filter(Boolean).join(", ");
+    const InfoRow = ({ label, value, mono = false }) =>
+      h("div", { className: "flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3 py-3 border-b border-slate-100 last:border-0" },
+        h("span", { className: "text-[11px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wide sm:w-44 shrink-0" }, label),
+        h("span", { className: `text-sm sm:text-base text-slate-800 font-medium break-words ${mono ? "font-mono" : ""}` }, value || "—")
+      );
 
     return h("div", {
       className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn",
       onClick: onClose,
     },
       h("div", {
-        className: "bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-pop overflow-hidden animate-slideUp flex flex-col max-h-[90vh]",
+        className: "bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-pop overflow-hidden animate-slideUp flex flex-col max-h-[90vh]",
         onClick: (e) => e.stopPropagation(),
       },
-        h("div", { className: "px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50" },
-          h("div", null,
-            h("h2", { className: "text-base sm:text-lg font-bold text-brand-700" }, dn["Tên người nộp thuế"] || "—"),
-            h("p", { className: "text-xs sm:text-sm text-slate-500 font-mono" }, "MST: ", getMST(dn) || "—")
+        // Header
+        h("div", { className: "px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-gradient-to-r from-brand-50 to-white" },
+          h("div", { className: "min-w-0" },
+            h("p", { className: "text-[11px] text-brand-600 font-semibold uppercase tracking-wide" }, "Thông tin doanh nghiệp"),
+            h("h2", { className: "text-base sm:text-lg font-bold text-slate-800 mt-1 break-words" }, dn["Tên người nộp thuế"] || "—")
           ),
           h("button", {
             onClick: onClose,
-            className: "w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-lg shrink-0 shadow-sm",
+            className: "w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-lg shrink-0 shadow-sm hover:bg-slate-50",
           }, "×")
         ),
-        h("div", { className: "p-5 overflow-auto space-y-4 text-sm" },
-          // Trạng thái
-          h("div", { className: "grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg border border-slate-100" },
-            h("div", null,
-              h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold mb-1" }, "Trạng thái ĐKT"),
-              getStatusBadge(dn["Trạng thái ĐKT tổ chức"])
-            ),
-            h("div", null,
-              h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold mb-1" }, "Cơ quan thuế"),
-              h("p", { className: "font-medium text-slate-800" }, dn["Cơ quan thuế"] || "—")
-            )
-          ),
 
-          // Địa chỉ
-          h("div", null,
-            h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold mb-1" }, "Địa chỉ"),
-            h("p", { className: "text-slate-700" }, fullAddress || "Chưa cập nhật địa chỉ")
-          ),
-          
-          // Ngành nghề
-          h("div", null,
-            h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold mb-1" }, "Ngành nghề KD chính"),
-            h("p", { className: "text-slate-700" }, dn["Tên ngành nghề KD chính"] || "—")
-          ),
+        // Nội dung
+        h("div", { className: "p-5 overflow-auto" },
+          h(InfoRow, { label: "Mã số thuế", value: getMST(dn), mono: true }),
+          h(InfoRow, { label: "Ngày cấp", value: formatDate(dn["Ngày cấp"]) }),
+          h(InfoRow, { label: "Tên người nộp thuế", value: dn["Tên người nộp thuế"] }),
+          h(InfoRow, { label: "Ngành nghề KD chính", value: dn["Tên ngành nghề KD chính"] }),
+          h(InfoRow, { label: "Số nhà / Đường phố", value: dn["Số nhà/Đường phố"] }),
+          h(InfoRow, { label: "Cơ quan thuế", value: dn["Cơ quan thuế"] })
+        ),
 
-          // Thông tin liên hệ
-          h("div", { className: "grid grid-cols-2 gap-4" },
-            h("div", null,
-              h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold" }, "Giám đốc"),
-              h("p", { className: "font-medium text-slate-800" }, dn["Tên giám đốc"] || "—"),
-              dn["Điện thoại giám đốc"] ? h("p", { className: "text-brand-600 font-medium text-xs mt-0.5" }, "SĐT: ", dn["Điện thoại giám đốc"]) : null
-            ),
-            h("div", null,
-              h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold" }, "Kế toán trưởng"),
-              h("p", { className: "font-medium text-slate-800" }, dn["Tên kế toán trưởng"] || "—"),
-              dn["Điện thoại kế toán trưởng"] ? h("p", { className: "text-brand-600 font-medium text-xs mt-0.5" }, "SĐT: ", dn["Điện thoại kế toán trưởng"]) : null
-            )
-          ),
-
-          // Cán bộ phụ trách
-          h("div", { className: "border-t border-slate-100 pt-3" },
-            h("p", { className: "text-[11px] text-slate-500 uppercase font-semibold mb-2" }, "Cán bộ phụ trách"),
-            h("div", { className: "flex items-center gap-3" },
-              h(Avatar, { name: dn["Cán bộ quản lý"], size: 36 }),
-              h("div", null,
-                h("p", { className: "font-medium text-slate-800" }, dn["Cán bộ quản lý"] || "Chưa phân công")
-              )
-            )
-          ),
-
-          // Thông tin thêm
-          h("div", { className: "border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs" },
-            h("div", null,
-              h("p", { className: "text-slate-500" }, "Ngày bắt đầu HĐ: ", h("span", { className: "font-medium text-slate-800" }, formatDate(dn["Ngày bắt đầu kinh doanh"])))
-            ),
-            h("div", null,
-              h("p", { className: "text-slate-500" }, "Tổng số lao động: ", h("span", { className: "font-medium text-slate-800" }, dn["Tổng số lao động"] || "—"))
-            )
-          )
+        // Footer
+        h("div", { className: "px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end" },
+          h("button", {
+            onClick: onClose,
+            className: "px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition text-sm",
+          }, "Đóng")
         )
       )
     );
   }
 
   // ============================================================
-  // 5. DOANH NGHIỆP VIEW (Cập nhật cột mới)
+  // DOANH NGHIỆP VIEW
   // ============================================================
   function DoanhNghiepView({ dnData, dnLoading, dnError }) {
     const data = dnData;
     const [keyword, setKeyword] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
     const [cqtFilter, setCqtFilter] = useState("");
-    const [selectedDN, setSelectedDN] = useState(null); 
+    const [selectedDN, setSelectedDN] = useState(null);
 
-    // Thống kê
     const stats = useMemo(() => {
       let active = 0, inactive = 0, unassigned = 0;
       data.forEach((d) => {
         const st = (d["Trạng thái ĐKT tổ chức"] || "").toLowerCase();
         if (st.includes("đang hoạt động")) active++;
         else if (st.includes("tạm nghỉ") || st.includes("đóng")) inactive++;
-        
         if (!d["Cán bộ quản lý"]) unassigned++;
       });
       return { total: data.length, active, inactive, unassigned };
     }, [data]);
 
-    const danhSachCQT = useMemo(() => [...new Set(data.map((d) => d["Cơ quan thuế"]).filter(Boolean))].sort(), [data]);
+    const danhSachCQT = useMemo(
+      () => [...new Set(data.map((d) => d["Cơ quan thuế"]).filter(Boolean))].sort(),
+      [data]
+    );
 
     const filtered = useMemo(() => {
       const kw = keyword.toLowerCase();
       return data.filter((d) => {
-        const okKw = 
-          (d["Tên người nộp thuế"] || "").toLowerCase().includes(kw) || 
-          (getMST(d) || "").toLowerCase().includes(kw) || 
+        const okKw =
+          (d["Tên người nộp thuế"] || "").toLowerCase().includes(kw) ||
+          (getMST(d) || "").toLowerCase().includes(kw) ||
           (d["Cán bộ quản lý"] || "").toLowerCase().includes(kw);
-        
         const okCQT = cqtFilter ? d["Cơ quan thuế"] === cqtFilter : true;
-        
         let okStatus = true;
         if (statusFilter) {
           const st = (d["Trạng thái ĐKT tổ chức"] || "").toLowerCase();
@@ -403,7 +356,6 @@
           else if (statusFilter === "inactive") okStatus = st.includes("tạm nghỉ") || st.includes("đóng");
           else if (statusFilter === "unassigned") okStatus = !d["Cán bộ quản lý"];
         }
-        
         return okKw && okCQT && okStatus;
       });
     }, [data, keyword, cqtFilter, statusFilter]);
@@ -464,7 +416,6 @@
         )
       ),
 
-      // Danh sách
       h("div", { className: "mb-2 flex items-center justify-between" },
         h("p", { className: "text-xs sm:text-sm text-slate-500" }, `Hiển thị ${filtered.length} / ${data.length} doanh nghiệp`)
       ),
@@ -485,10 +436,10 @@
                 ),
                 h("tbody", { className: "divide-y divide-slate-100" },
                   filtered.map((d, i) =>
-                    h("tr", { 
-                      key: i, 
+                    h("tr", {
+                      key: i,
                       className: "hover:bg-slate-50/70 cursor-pointer transition",
-                      onClick: () => setSelectedDN(d)
+                      onClick: () => setSelectedDN(d),
                     },
                       h("td", { className: "px-3 sm:px-4 py-3 font-mono text-[11px] text-slate-700 whitespace-nowrap" }, getMST(d) || "—"),
                       h("td", { className: "px-3 sm:px-4 py-3 font-medium text-slate-800 min-w-[200px]" }, d["Tên người nộp thuế"] || "—"),
@@ -504,13 +455,13 @@
               )
             )
           ),
-          
+
       selectedDN ? h(DoanhNghiepDetailModal, { dn: selectedDN, onClose: () => setSelectedDN(null) }) : null
     );
   }
 
   // ============================================================
-  // 6. NHÂN SỰ VIEW
+  // NHÂN SỰ VIEW
   // ============================================================
   function NhanSuView({ dnData }) {
     const { data, loading, error } = window.useNhanSuData();
@@ -527,11 +478,9 @@
         const ra = getChucVuRank(a.chucVu);
         const rb = getChucVuRank(b.chucVu);
         if (ra !== rb) return ra - rb;
-        
         const ba = isBirthdayToday(a.ngaySinh) ? 0 : 1;
         const bb = isBirthdayToday(b.ngaySinh) ? 0 : 1;
         if (ba !== bb) return ba - bb;
-        
         return (a.hoTen || "").localeCompare(b.hoTen || "", "vi");
       });
     }, [data]);
@@ -606,7 +555,6 @@
     );
   }
 
-  // Component Card và Table cho Nhân sự (Giữ nguyên)
   function NhanSuCard({ n, onClick }) {
     const isBday = isBirthdayToday(n.ngaySinh);
     let chucVuColor = "slate";
@@ -667,7 +615,7 @@
   }
 
   // ============================================================
-  // 7. HEADER & APP
+  // HEADER & APP
   // ============================================================
   function Header({ tab, setTab }) {
     const tabs = [
