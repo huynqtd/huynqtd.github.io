@@ -1,7 +1,6 @@
 /**
  * config.js
  * Chứa toàn bộ hằng số cấu hình và hàm tiện ích dùng chung.
- * PHẢI nạp TRƯỚC hooks.js và components.js.
  */
 
 (function () {
@@ -75,12 +74,12 @@
   }
 
   // ============================================================
-  // XẾP HẠNG CHỨC VỤ
+  // XẾP HẠNG CHỨC VỤ (Bọc thép, fix lỗi Phó trưởng phòng)
   // ============================================================
   function getChucVuRank(chucVu) {
-    const cv = (chucVu || "").toLowerCase().trim();
-    if (cv.includes("trưởng phòng")) return 1;
-    if (cv.includes("phó phòng")) return 2;
+    const cv = String(chucVu || "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (cv.includes("phó")) return 2;
+    if (cv.includes("trưởng phòng") || cv === "trưởng") return 1;
     if (cv.includes("chuyên viên chính")) return 3;
     if (cv.includes("kiểm tra viên chính")) return 4;
     if (cv.includes("chuyên viên")) return 5;
@@ -94,16 +93,12 @@
   function parseBirthday(raw) {
     if (!raw) return null;
     const s = String(raw).trim();
-
     let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
     if (m) return { d: parseInt(m[3], 10), m: parseInt(m[2], 10), y: parseInt(m[1], 10) };
-
     m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
     if (m) return { d: parseInt(m[1], 10), m: parseInt(m[2], 10), y: parseInt(m[3], 10) };
-
     m = s.match(/^(\d{1,2})[-\/](\d{1,2})$/);
     if (m) return { d: parseInt(m[1], 10), m: parseInt(m[2], 10), y: null };
-
     return null;
   }
 
@@ -125,15 +120,12 @@
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     let nextBday = new Date(today.getFullYear(), b.m - 1, b.d);
-    if (nextBday < today) {
-      nextBday.setFullYear(today.getFullYear() + 1);
-    }
-    const diffTime = Math.abs(nextBday - today);
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    if (nextBday < today) nextBday.setFullYear(today.getFullYear() + 1);
+    return Math.ceil(Math.abs(nextBday - today) / (1000 * 60 * 60 * 24));
   }
 
   // ============================================================
-  // GẮN TẤT CẢ VÀO WINDOW ĐỂ CÁC FILE KHÁC DÙNG ĐƯỢC
+  // GẮN TẤT CẢ VÀO WINDOW
   // ============================================================
   window.SHEET_ID = SHEET_ID;
   window.GID_NHANSU = GID_NHANSU;
