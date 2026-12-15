@@ -20,6 +20,26 @@
   // ============================================================
   const DN_STATUS_KEY = "Trạng thái ĐKT tổ chức";
 
+  // Lấy cán bộ quản lý linh hoạt (chống đổi tên cột)
+  function getCanBo(d) {
+    if (!d) return "";
+    const candidates = [
+      "Cán bộ quản lý", "Cán bộ QL", "CB quản lý", "CB QL",
+      "Cán bộ phụ trách", "Người phụ trách", "Cán bộ theo dõi",
+    ];
+    for (const k of candidates) {
+      if (d[k] !== undefined && String(d[k]).trim() !== "") return String(d[k]).trim();
+    }
+    const key = Object.keys(d).find((k) => {
+      const kl = k.toLowerCase();
+      return (
+        (kl.includes("cán bộ") || kl.includes("can bo") || kl.includes("phụ trách") || kl.includes("phu trach")) &&
+        !kl.includes("điện thoại") && !kl.includes("dien thoai") && !kl.includes("sđt") && !kl.includes("sdt")
+      );
+    });
+    return key && d[key] != null ? String(d[key]).trim() : "";
+  }
+
   function classifyStatus(raw) {
     const s = String(raw || "")
       .normalize("NFC")
@@ -47,7 +67,7 @@
     { key: "Số nhà/Đường phố",        label: "Số nhà/Đường phố" },
     { key: "Cơ quan thuế",            label: "Cơ quan thuế" },
     { key: DN_STATUS_KEY,             label: "Trạng thái" },
-    { key: "Cán bộ quản lý",          label: "Cán bộ quản lý" },
+    { key: "__canBo__",               label: "Cán bộ quản lý" },
   ];
 
   function exportToExcel(rows, filename = "doanh-nghiep.csv") {
@@ -62,7 +82,10 @@
     const data = rows.map((r) => {
       const o = {};
       DN_EXPORT_COLUMNS.forEach((c) => {
-        const v = c.key === "Mã số thuế" ? getMST(r) : r[c.key];
+        let v;
+        if (c.key === "Mã số thuế") v = getMST(r);
+        else if (c.key === "__canBo__") v = getCanBo(r);
+        else v = r[c.key];
         o[c.label] = v == null ? "" : String(v);
       });
       return o;
@@ -227,7 +250,7 @@
   // ============================================================
   function CanBoDetail({ tenCanBo, data, onClose }) {
     const dsQuanLy = useMemo(() => {
-      return (data || []).filter((d) => normalizeTen(d["Cán bộ quản lý"]) === normalizeTen(tenCanBo));
+      return (data || []).filter((d) => normalizeTen(getCanBo(d)) === normalizeTen(tenCanBo));
     }, [data, tenCanBo]);
 
     useEffect(() => {
@@ -345,6 +368,8 @@
         h("span", { className: `text-sm sm:text-base text-slate-800 font-medium break-words ${mono ? "font-mono" : ""}` }, value || "—")
       );
 
+    const canBo = getCanBo(dn);
+
     return h("div", {
       className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn",
       onClick: onClose,
@@ -369,7 +394,12 @@
           h(InfoRow, { label: "Tên người nộp thuế", value: dn["Tên người nộp thuế"] }),
           h(InfoRow, { label: "Ngành nghề KD chính", value: dn["Tên ngành nghề KD chính"] }),
           h(InfoRow, { label: "Số nhà / Đường phố", value: dn["Số nhà/Đường phố"] }),
-          h(InfoRow, { label: "Cơ quan thuế", value: dn["Cơ quan thuế"] })
+          h(InfoRow, { label: "Cơ quan thuế", value: dn["Cơ quan thuế"] }),
+          h(InfoRow, { label: "Trạng thái", value: dn[DN_STATUS_KEY] || "—" }),
+          h(InfoRow, {
+            label: "Cán bộ quản lý",
+            value: canBo || "Chưa phân công",
+          })
         ),
         h("div", { className: "px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end" },
           h("button", {
@@ -399,7 +429,7 @@
         if (c === "active") active++;
         else if (c === "inactive") inactive++;
         else other++;
-        if (!d["Cán bộ quản lý"]) unassigned++;
+        if (!getCanBo(d)) unassigned++;
       });
       return { total: data.length, active, inactive, other, unassigned };
     }, [data]);
@@ -415,14 +445,14 @@
         const okKw =
           (d["Tên người nộp thuế"] || "").toLowerCase().includes(kw) ||
           (getMST(d) || "").toLowerCase().includes(kw) ||
-          (d["Cán bộ quản lý"] || "").toLowerCase().includes(kw);
+          getCanBo(d).toLowerCase().includes(kw);
         const okCQT = cqtFilter ? d["Cơ quan thuế"] === cqtFilter : true;
         let okStatus = true;
         if (statusFilter) {
           const c = classifyStatus(d[DN_STATUS_KEY]);
           if (statusFilter === "active") okStatus = c === "active";
           else if (statusFilter === "inactive") okStatus = c === "inactive";
-          else if (statusFilter === "unassigned") okStatus = !d["Cán bộ quản lý"];
+          else if (statusFilter === "unassigned") okStatus = !getCanBo(d);
           else if (statusFilter === "other") okStatus = c === "other";
         }
         return okKw && okCQT && okStatus;
@@ -490,7 +520,7 @@
           label: "Chưa phân công", value: stats.unassigned, color: "amber",
           active: statusFilter === "unassigned",
           onClick: () => {
-            const rows = data.filter((d) => !d["Cán bộ quản lý"]);
+            const rows = data.filter((d) => !getCanBo(d));
             setStatusFilter("unassigned");
             openGroup("Chưa phân công", rows);
           },
@@ -571,8 +601,9 @@
                   )
                 ),
                 h("tbody", { className: "divide-y divide-slate-100" },
-                  filtered.map((d, i) =>
-                    h("tr", {
+                  filtered.map((d, i) => {
+                    const cb = getCanBo(d);
+                    return h("tr", {
                       key: i,
                       className: "hover:bg-slate-50/70 cursor-pointer transition",
                       onClick: () => setSelectedDN(d),
@@ -581,12 +612,12 @@
                       h("td", { className: "px-3 sm:px-4 py-3 font-medium text-slate-800 min-w-[200px]" }, d["Tên người nộp thuế"] || "—"),
                       h("td", { className: "px-3 sm:px-4 py-3 whitespace-nowrap" }, getStatusBadge(d[DN_STATUS_KEY])),
                       h("td", { className: "hidden md:table-cell px-3 sm:px-4 py-3 whitespace-nowrap" },
-                        d["Cán bộ quản lý"]
-                          ? h("span", { className: "text-brand-700 font-medium" }, d["Cán bộ quản lý"])
+                        cb
+                          ? h("span", { className: "text-brand-700 font-medium" }, cb)
                           : h("span", { className: "text-rose-500 italic text-xs" }, "Chưa phân công")
                       )
-                    )
-                  )
+                    );
+                  })
                 )
               )
             )
@@ -636,16 +667,19 @@
                 )
               ),
               h("tbody", { className: "divide-y divide-slate-100" },
-                modalList.rows.map((d, i) =>
-                  h("tr", { key: i, className: "hover:bg-slate-50/70" },
+                modalList.rows.map((d, i) => {
+                  const cb = getCanBo(d);
+                  return h("tr", { key: i, className: "hover:bg-slate-50/70" },
                     h("td", { className: "px-3 sm:px-4 py-3 font-mono text-[11px] text-slate-700 whitespace-nowrap" }, getMST(d) || "—"),
                     h("td", { className: "px-3 sm:px-4 py-3 font-medium text-slate-800" }, d["Tên người nộp thuế"] || "—"),
                     h("td", { className: "px-3 sm:px-4 py-3 whitespace-nowrap" }, getStatusBadge(d[DN_STATUS_KEY])),
                     h("td", { className: "hidden md:table-cell px-3 sm:px-4 py-3 whitespace-nowrap" },
-                      d["Cán bộ quản lý"] || h("span", { className: "text-rose-500 italic text-xs" }, "Chưa phân công")
+                      cb
+                        ? h("span", { className: "text-brand-700 font-medium" }, cb)
+                        : h("span", { className: "text-rose-500 italic text-xs" }, "Chưa phân công")
                     )
-                  )
-                )
+                  );
+                })
               )
             )
           ),
