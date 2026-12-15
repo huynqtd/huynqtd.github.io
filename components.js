@@ -16,6 +16,70 @@
   } = window;
 
   // ============================================================
+  // TIỆN ÍCH DÙNG CHUNG
+  // ============================================================
+  const DN_STATUS_KEY = "Trạng thái ĐKT tổ chức";
+
+  function classifyStatus(raw) {
+    const s = String(raw || "")
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[\u00A0\s]+/g, " ")
+      .trim();
+    if (!s) return "unknown";
+    if (s.includes("đang hoạt động")) return "active";
+    if (
+      s.includes("tạm nghỉ") ||
+      s.includes("tạm ngừng") ||
+      s.includes("ngừng") ||
+      s.includes("đóng") ||
+      s.includes("dừng") ||
+      s.includes("bỏ")
+    ) return "inactive";
+    return "other";
+  }
+
+  const DN_EXPORT_COLUMNS = [
+    { key: "Mã số thuế",             label: "Mã số thuế" },
+    { key: "Tên người nộp thuế",      label: "Tên người nộp thuế" },
+    { key: "Ngày cấp",                label: "Ngày cấp" },
+    { key: "Tên ngành nghề KD chính", label: "Ngành nghề KD chính" },
+    { key: "Số nhà/Đường phố",        label: "Số nhà/Đường phố" },
+    { key: "Cơ quan thuế",            label: "Cơ quan thuế" },
+    { key: DN_STATUS_KEY,             label: "Trạng thái" },
+    { key: "Cán bộ quản lý",          label: "Cán bộ quản lý" },
+  ];
+
+  function exportToExcel(rows, filename = "doanh-nghiep.csv") {
+    if (!rows || rows.length === 0) {
+      alert("Không có dữ liệu để xuất.");
+      return;
+    }
+    if (typeof Papa === "undefined" || !Papa.unparse) {
+      alert("Thiếu thư viện xuất CSV (PapaParse).");
+      return;
+    }
+    const data = rows.map((r) => {
+      const o = {};
+      DN_EXPORT_COLUMNS.forEach((c) => {
+        const v = c.key === "Mã số thuế" ? getMST(r) : r[c.key];
+        o[c.label] = v == null ? "" : String(v);
+      });
+      return o;
+    });
+    const csv = Papa.unparse(data, { delimiter: ",", quotes: true });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ============================================================
   // UI PRIMITIVES
   // ============================================================
   const Badge = ({ children, color = "slate" }) => {
@@ -31,17 +95,17 @@
     }, children);
   };
 
-  const getStatusBadge = (statusStr) => {
-    const s = (statusStr || "").toLowerCase();
-    if (s.includes("đang hoạt động")) return h(Badge, { color: "green" }, "🟢 Đang hoạt động");
-    if (s.includes("tạm nghỉ") || s.includes("ngừng")) return h(Badge, { color: "rose" }, "🔴 Tạm nghỉ");
-    if (s.includes("đóng")) return h(Badge, { color: "slate" }, "⚫ Đã đóng");
-    if (!statusStr) return h(Badge, { color: "slate" }, "— Chưa rõ");
-    return h(Badge, { color: "amber" }, statusStr);
+  const getStatusBadge = (raw) => {
+    const c = classifyStatus(raw);
+    if (c === "active")   return h(Badge, { color: "green" }, "🟢 Đang hoạt động");
+    if (c === "inactive") return h(Badge, { color: "rose" },  "🔴 Tạm nghỉ/Ngừng");
+    if (c === "unknown")  return h(Badge, { color: "slate" }, "— Chưa rõ");
+    return h(Badge, { color: "amber" }, raw || "Khác");
   };
 
   const Avatar = ({ src, name, size = 40 }) => {
     const [err, setErr] = useState(false);
+    useEffect(() => { setErr(false); }, [src]);
     const initial = (name || "?").trim().charAt(0).toUpperCase();
     if (!src || err) {
       return h("div", {
@@ -80,7 +144,7 @@
           h("div", { className: "w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 font-bold" }, "!"),
           h("div", null,
             h("h3", { className: "font-semibold text-slate-800" }, "Không tải được dữ liệu"),
-            h("p", { className: "text-sm text-slate-600 mt-1" }, error.message)
+            h("p", { className: "text-sm text-slate-600 mt-1" }, error && error.message ? error.message : "Lỗi không xác định")
           )
         )
       )
@@ -163,7 +227,7 @@
   // ============================================================
   function CanBoDetail({ tenCanBo, data, onClose }) {
     const dsQuanLy = useMemo(() => {
-      return data.filter((d) => normalizeTen(d["Cán bộ quản lý"]) === normalizeTen(tenCanBo));
+      return (data || []).filter((d) => normalizeTen(d["Cán bộ quản lý"]) === normalizeTen(tenCanBo));
     }, [data, tenCanBo]);
 
     useEffect(() => {
@@ -225,17 +289,21 @@
   }
 
   function CanBoActionModal({ nhanSu, onClose, onViewDN }) {
+    // Hooks phải gọi trước mọi điều kiện return
+    useEffect(() => {
+      if (!nhanSu) return;
+      const onKey = (e) => { if (e.key === "Escape") onClose(); };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [onClose, nhanSu]);
+
     if (!nhanSu) return null;
+
     const handleCall = (phone) => {
       if (phone) window.location.href = `tel:${String(phone).replace(/[\s\-\.]/g, "")}`;
       else alert("Chưa có số điện thoại!");
       onClose();
     };
-    useEffect(() => {
-      const onKey = (e) => { if (e.key === "Escape") onClose(); };
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
 
     return h("div", { className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn", onClick: onClose },
       h("div", { className: "bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-pop overflow-hidden animate-slideUp", onClick: (e) => e.stopPropagation() },
@@ -258,15 +326,18 @@
   }
 
   // ============================================================
-  // DOANH NGHIỆP - MODAL CHI TIẾT (Theo yêu cầu)
+  // DOANH NGHIỆP - MODAL CHI TIẾT
   // ============================================================
   function DoanhNghiepDetailModal({ dn, onClose }) {
-    if (!dn) return null;
+    // Hooks phải gọi trước mọi điều kiện return
     useEffect(() => {
+      if (!dn) return;
       const onKey = (e) => { if (e.key === "Escape") onClose(); };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+    }, [onClose, dn]);
+
+    if (!dn) return null;
 
     const InfoRow = ({ label, value, mono = false }) =>
       h("div", { className: "flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3 py-3 border-b border-slate-100 last:border-0" },
@@ -282,7 +353,6 @@
         className: "bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-pop overflow-hidden animate-slideUp flex flex-col max-h-[90vh]",
         onClick: (e) => e.stopPropagation(),
       },
-        // Header
         h("div", { className: "px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-gradient-to-r from-brand-50 to-white" },
           h("div", { className: "min-w-0" },
             h("p", { className: "text-[11px] text-brand-600 font-semibold uppercase tracking-wide" }, "Thông tin doanh nghiệp"),
@@ -293,8 +363,6 @@
             className: "w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-lg shrink-0 shadow-sm hover:bg-slate-50",
           }, "×")
         ),
-
-        // Nội dung
         h("div", { className: "p-5 overflow-auto" },
           h(InfoRow, { label: "Mã số thuế", value: getMST(dn), mono: true }),
           h(InfoRow, { label: "Ngày cấp", value: formatDate(dn["Ngày cấp"]) }),
@@ -303,8 +371,6 @@
           h(InfoRow, { label: "Số nhà / Đường phố", value: dn["Số nhà/Đường phố"] }),
           h(InfoRow, { label: "Cơ quan thuế", value: dn["Cơ quan thuế"] })
         ),
-
-        // Footer
         h("div", { className: "px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end" },
           h("button", {
             onClick: onClose,
@@ -319,21 +385,23 @@
   // DOANH NGHIỆP VIEW
   // ============================================================
   function DoanhNghiepView({ dnData, dnLoading, dnError }) {
-    const data = dnData;
+    const data = dnData || [];
     const [keyword, setKeyword] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
     const [cqtFilter, setCqtFilter] = useState("");
     const [selectedDN, setSelectedDN] = useState(null);
+    const [modalList, setModalList] = useState(null); // { title, rows }
 
     const stats = useMemo(() => {
-      let active = 0, inactive = 0, unassigned = 0;
+      let active = 0, inactive = 0, other = 0, unassigned = 0;
       data.forEach((d) => {
-        const st = (d["Trạng thái ĐKT tổ chức"] || "").toLowerCase();
-        if (st.includes("đang hoạt động")) active++;
-        else if (st.includes("tạm nghỉ") || st.includes("đóng")) inactive++;
+        const c = classifyStatus(d[DN_STATUS_KEY]);
+        if (c === "active") active++;
+        else if (c === "inactive") inactive++;
+        else other++;
         if (!d["Cán bộ quản lý"]) unassigned++;
       });
-      return { total: data.length, active, inactive, unassigned };
+      return { total: data.length, active, inactive, other, unassigned };
     }, [data]);
 
     const danhSachCQT = useMemo(
@@ -351,10 +419,11 @@
         const okCQT = cqtFilter ? d["Cơ quan thuế"] === cqtFilter : true;
         let okStatus = true;
         if (statusFilter) {
-          const st = (d["Trạng thái ĐKT tổ chức"] || "").toLowerCase();
-          if (statusFilter === "active") okStatus = st.includes("đang hoạt động");
-          else if (statusFilter === "inactive") okStatus = st.includes("tạm nghỉ") || st.includes("đóng");
+          const c = classifyStatus(d[DN_STATUS_KEY]);
+          if (statusFilter === "active") okStatus = c === "active";
+          else if (statusFilter === "inactive") okStatus = c === "inactive";
           else if (statusFilter === "unassigned") okStatus = !d["Cán bộ quản lý"];
+          else if (statusFilter === "other") okStatus = c === "other";
         }
         return okKw && okCQT && okStatus;
       });
@@ -363,28 +432,72 @@
     if (dnLoading) return h(TableSkeleton);
     if (dnError) return h(ErrorBox, { error: dnError });
 
+    const openGroup = (title, rows) => setModalList({ title, rows });
+
+    const handleExport = () => {
+      const rows = modalList ? modalList.rows : filtered;
+      const name = modalList
+        ? `danh-sach-${modalList.title.toLowerCase().replace(/\s+/g, "-")}.csv`
+        : "doanh-nghiep.csv";
+      exportToExcel(rows, name);
+    };
+
+    const StatCard = ({ label, value, color, onClick, active }) => {
+      const map = {
+        brand: "bg-white border-slate-100 text-brand-700",
+        green: "bg-emerald-50 border-emerald-100 text-emerald-700",
+        rose: "bg-rose-50 border-rose-100 text-rose-700",
+        amber: "bg-amber-50 border-amber-100 text-amber-700",
+        slate: "bg-slate-50 border-slate-200 text-slate-700",
+      };
+      return h("button", {
+        type: "button",
+        onClick,
+        className: `text-left p-3 sm:p-4 rounded-xl shadow-card border transition hover:shadow-pop hover:-translate-y-0.5 active:translate-y-0 ${map[color] || map.brand} ${active ? "ring-2 ring-brand-300" : ""}`,
+      },
+        h("p", { className: "text-xs font-medium opacity-80" }, label),
+        h("p", { className: "text-xl sm:text-2xl font-bold" }, value)
+      );
+    };
+
     return h("div", null,
-      // Dashboard
+      // Dashboard — bấm thẻ để lọc + mở danh sách
       h("div", { className: "grid grid-cols-2 md:grid-cols-4 gap-3 mb-5" },
-        h("div", { className: "bg-white p-3 sm:p-4 rounded-xl shadow-card border border-slate-100" },
-          h("p", { className: "text-xs text-slate-500 font-medium" }, "Tổng số DN"),
-          h("p", { className: "text-xl sm:text-2xl font-bold text-brand-700" }, stats.total)
-        ),
-        h("div", { className: "bg-emerald-50 p-3 sm:p-4 rounded-xl shadow-card border border-emerald-100" },
-          h("p", { className: "text-xs text-emerald-600 font-medium" }, "Đang hoạt động"),
-          h("p", { className: "text-xl sm:text-2xl font-bold text-emerald-700" }, stats.active)
-        ),
-        h("div", { className: "bg-rose-50 p-3 sm:p-4 rounded-xl shadow-card border border-rose-100" },
-          h("p", { className: "text-xs text-rose-600 font-medium" }, "Ngừng/Tạm nghỉ"),
-          h("p", { className: "text-xl sm:text-2xl font-bold text-rose-700" }, stats.inactive)
-        ),
-        h("div", { className: "bg-amber-50 p-3 sm:p-4 rounded-xl shadow-card border border-amber-100" },
-          h("p", { className: "text-xs text-amber-700 font-medium" }, "Chưa phân công"),
-          h("p", { className: "text-xl sm:text-2xl font-bold text-amber-700" }, stats.unassigned)
-        )
+        h(StatCard, {
+          label: "Tổng số DN", value: stats.total, color: "brand",
+          active: statusFilter === "",
+          onClick: () => { setStatusFilter(""); setKeyword(""); setCqtFilter(""); },
+        }),
+        h(StatCard, {
+          label: "Đang hoạt động", value: stats.active, color: "green",
+          active: statusFilter === "active",
+          onClick: () => {
+            const rows = data.filter((d) => classifyStatus(d[DN_STATUS_KEY]) === "active");
+            setStatusFilter("active");
+            openGroup("Đang hoạt động", rows);
+          },
+        }),
+        h(StatCard, {
+          label: "Ngừng/Tạm nghỉ", value: stats.inactive, color: "rose",
+          active: statusFilter === "inactive",
+          onClick: () => {
+            const rows = data.filter((d) => classifyStatus(d[DN_STATUS_KEY]) === "inactive");
+            setStatusFilter("inactive");
+            openGroup("Tạm nghỉ / Ngừng", rows);
+          },
+        }),
+        h(StatCard, {
+          label: "Chưa phân công", value: stats.unassigned, color: "amber",
+          active: statusFilter === "unassigned",
+          onClick: () => {
+            const rows = data.filter((d) => !d["Cán bộ quản lý"]);
+            setStatusFilter("unassigned");
+            openGroup("Chưa phân công", rows);
+          },
+        })
       ),
 
-      // Bộ lọc
+      // Bộ lọc + xuất Excel
       h("div", { className: "bg-white rounded-xl shadow-card ring-1 ring-slate-100 p-2.5 mb-4 flex flex-col sm:flex-row gap-2" },
         h("div", { className: "relative flex-1" },
           h("span", { className: "absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm" }, "🔎"),
@@ -404,7 +517,8 @@
           h("option", { value: "" }, "Mọi trạng thái"),
           h("option", { value: "active" }, "Đang hoạt động"),
           h("option", { value: "inactive" }, "Tạm nghỉ / Đóng"),
-          h("option", { value: "unassigned" }, "Chưa phân công")
+          h("option", { value: "unassigned" }, "Chưa phân công"),
+          stats.other > 0 ? h("option", { value: "other" }, "Khác / Chưa rõ") : null
         ),
         h("select", {
           value: cqtFilter,
@@ -413,11 +527,30 @@
         },
           h("option", { value: "" }, "Tất cả CQT"),
           danhSachCQT.map((x) => h("option", { key: x, value: x }, x))
-        )
+        ),
+        h("button", {
+          type: "button",
+          onClick: handleExport,
+          className: "px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition flex items-center justify-center gap-1.5 shrink-0",
+        }, "⬇️ Xuất Excel")
       ),
 
-      h("div", { className: "mb-2 flex items-center justify-between" },
-        h("p", { className: "text-xs sm:text-sm text-slate-500" }, `Hiển thị ${filtered.length} / ${data.length} doanh nghiệp`)
+      h("div", { className: "mb-2 flex items-center justify-between gap-2 flex-wrap" },
+        h("p", { className: "text-xs sm:text-sm text-slate-500" }, `Hiển thị ${filtered.length} / ${data.length} doanh nghiệp`),
+        filtered.length > 0
+          ? h("button", {
+              type: "button",
+              onClick: () => openGroup(
+                statusFilter === "active" ? "Đang hoạt động"
+                : statusFilter === "inactive" ? "Tạm nghỉ / Ngừng"
+                : statusFilter === "unassigned" ? "Chưa phân công"
+                : statusFilter === "other" ? "Khác / Chưa rõ"
+                : "Tất cả",
+                filtered
+              ),
+              className: "px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs sm:text-sm font-semibold hover:bg-emerald-100 transition",
+            }, "📋 Mở danh sách & xuất Excel")
+          : null
       ),
 
       filtered.length === 0
@@ -426,11 +559,14 @@
           )
         : h("div", { className: "bg-white rounded-xl shadow-card ring-1 ring-slate-100 overflow-hidden" },
             h("div", { className: "overflow-x-auto" },
-              h("table", { className: "w-full text-sm" },
+              h("table", { className: "w-full text-sm min-w-[600px]" },
                 h("thead", { className: "bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide" },
                   h("tr", null,
-                    ["Mã số thuế", "Tên người nộp thuế", "Trạng thái", "Cán bộ quản lý"].map((x) =>
-                      h("th", { key: x, className: "px-3 sm:px-4 py-3 text-left font-medium whitespace-nowrap" }, x)
+                    ["Mã số thuế", "Tên người nộp thuế", "Trạng thái", "Cán bộ quản lý"].map((x, idx) =>
+                      h("th", {
+                        key: x,
+                        className: `px-3 sm:px-4 py-3 text-left font-medium whitespace-nowrap ${idx === 3 ? "hidden md:table-cell" : ""}`,
+                      }, x)
                     )
                   )
                 ),
@@ -443,8 +579,8 @@
                     },
                       h("td", { className: "px-3 sm:px-4 py-3 font-mono text-[11px] text-slate-700 whitespace-nowrap" }, getMST(d) || "—"),
                       h("td", { className: "px-3 sm:px-4 py-3 font-medium text-slate-800 min-w-[200px]" }, d["Tên người nộp thuế"] || "—"),
-                      h("td", { className: "px-3 sm:px-4 py-3 whitespace-nowrap" }, getStatusBadge(d["Trạng thái ĐKT tổ chức"])),
-                      h("td", { className: "px-3 sm:px-4 py-3 whitespace-nowrap" },
+                      h("td", { className: "px-3 sm:px-4 py-3 whitespace-nowrap" }, getStatusBadge(d[DN_STATUS_KEY])),
+                      h("td", { className: "hidden md:table-cell px-3 sm:px-4 py-3 whitespace-nowrap" },
                         d["Cán bộ quản lý"]
                           ? h("span", { className: "text-brand-700 font-medium" }, d["Cán bộ quản lý"])
                           : h("span", { className: "text-rose-500 italic text-xs" }, "Chưa phân công")
@@ -456,7 +592,71 @@
             )
           ),
 
-      selectedDN ? h(DoanhNghiepDetailModal, { dn: selectedDN, onClose: () => setSelectedDN(null) }) : null
+      selectedDN ? h(DoanhNghiepDetailModal, { dn: selectedDN, onClose: () => setSelectedDN(null) }) : null,
+
+      // Modal danh sách nhóm + xuất Excel
+      modalList ? h("div", {
+        className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn",
+        onClick: () => setModalList(null),
+      },
+        h("div", {
+          className: "bg-white w-full sm:max-w-5xl max-h-[92vh] sm:max-h-[85vh] rounded-t-2xl sm:rounded-2xl shadow-pop overflow-hidden flex flex-col animate-slideUp",
+          onClick: (e) => e.stopPropagation(),
+        },
+          h("div", { className: "px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-gradient-to-r from-brand-50 to-white" },
+            h("div", null,
+              h("p", { className: "text-[11px] text-brand-600 font-semibold uppercase tracking-wide" }, "Danh sách doanh nghiệp"),
+              h("h2", { className: "text-base sm:text-lg font-bold text-slate-800 mt-1" },
+                `${modalList.title} (${modalList.rows.length})`
+              )
+            ),
+            h("button", {
+              onClick: () => setModalList(null),
+              className: "w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-lg shrink-0 shadow-sm hover:bg-slate-50",
+            }, "×")
+          ),
+          h("div", { className: "px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50" },
+            h("span", { className: "text-xs text-slate-500" }, `Tổng ${modalList.rows.length} doanh nghiệp`),
+            h("button", {
+              type: "button",
+              onClick: handleExport,
+              className: "px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition flex items-center gap-1.5",
+            }, "⬇️ Xuất Excel")
+          ),
+          h("div", { className: "overflow-auto flex-1" },
+            h("table", { className: "w-full text-sm min-w-[600px]" },
+              h("thead", { className: "bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide sticky top-0 z-10" },
+                h("tr", null,
+                  ["Mã số thuế", "Tên người nộp thuế", "Trạng thái", "Cán bộ quản lý"].map((x, idx) =>
+                    h("th", {
+                      key: x,
+                      className: `px-3 sm:px-4 py-3 text-left font-medium whitespace-nowrap ${idx === 3 ? "hidden md:table-cell" : ""}`,
+                    }, x)
+                  )
+                )
+              ),
+              h("tbody", { className: "divide-y divide-slate-100" },
+                modalList.rows.map((d, i) =>
+                  h("tr", { key: i, className: "hover:bg-slate-50/70" },
+                    h("td", { className: "px-3 sm:px-4 py-3 font-mono text-[11px] text-slate-700 whitespace-nowrap" }, getMST(d) || "—"),
+                    h("td", { className: "px-3 sm:px-4 py-3 font-medium text-slate-800" }, d["Tên người nộp thuế"] || "—"),
+                    h("td", { className: "px-3 sm:px-4 py-3 whitespace-nowrap" }, getStatusBadge(d[DN_STATUS_KEY])),
+                    h("td", { className: "hidden md:table-cell px-3 sm:px-4 py-3 whitespace-nowrap" },
+                      d["Cán bộ quản lý"] || h("span", { className: "text-rose-500 italic text-xs" }, "Chưa phân công")
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          h("div", { className: "px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end" },
+            h("button", {
+              onClick: () => setModalList(null),
+              className: "px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition text-sm",
+            }, "Đóng")
+          )
+        )
+      ) : null
     );
   }
 
@@ -643,7 +843,7 @@
                 }`,
               },
                 h("span", { className: "text-sm sm:text-base" }, t.icon),
-                h("span", { className: "hidden xs:inline" }, t.label)
+                h("span", { className: "hidden sm:inline" }, t.label)
               )
             )
           )
