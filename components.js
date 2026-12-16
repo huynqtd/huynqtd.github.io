@@ -341,13 +341,14 @@
             className: "w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-lg shrink-0 shadow-sm hover:bg-slate-50",
           }, "×")
         ),
-        h("div", { className: "p-5 overflow-auto" },
+          h("div", { className: "p-5 overflow-auto" },
           h(InfoRow, { label: "Mã số thuế", value: getMST(dn), mono: true }),
           h(InfoRow, { label: "Ngày cấp", value: formatDate(dn["Ngày cấp"]) }),
           h(InfoRow, { label: "Tên người nộp thuế", value: dn["Tên người nộp thuế"] }),
           h(InfoRow, { label: "Ngành nghề KD chính", value: dn["Tên ngành nghề KD chính"] }),
           h(InfoRow, { label: "Số nhà / Đường phố", value: dn["Số nhà/Đường phố"] }),
           h(InfoRow, { label: "Cơ quan thuế", value: dn["Cơ quan thuế"] }),
+          h(InfoRow, { label: "Cán bộ quản lý", value: dn["Cán bộ quản lý"] }),
           h(InfoRow, { label: "Trạng thái HĐ", value: dn["Trạng thái ĐKT tổ chức"] })
         ),
         h("div", { className: "px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end" },
